@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Muse A11y Bridge</string>
+    <string name="accessibility_service_label">Muse A11y Bridge</string>
+    <string name="accessibility_service_description">Localhost accessibility bridge scoped strictly to com.facebook.aura for automated UI inspection, semantic actions, clipboard relay, and live text streaming over adb forward.</string>
+</resources>

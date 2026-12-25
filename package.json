@@ -1,0 +1,40 @@
+{
+  "name": "muse-assistant-with-hands",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "Android emulator app shim + local Hands tool runtime + VM FS bridge MCP + T3 Code ACP server for Meta's official Muse app (com.facebook.aura)",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "npm run build --workspace=@muse-hands/shared && npm run build --workspace=@muse-hands/hands-runtime && npm run build --workspace=@muse-hands/app-shim && npm run build --workspace=@muse-hands/hands-mcp && npm run build --workspace=@muse-hands/acp-server && npm run build --workspace=@muse-hands/openai-proxy",
+    "typecheck": "npm run build",
+    "test": "npm test --workspaces --if-present",
+    "shim": "node packages/app-shim/dist/cli.js",
+    "acp": "node packages/acp-server/dist/cli.js",
+    "mcp": "node packages/hands-mcp/dist/cli.js",
+    "proxy": "node packages/openai-proxy/dist/cli.js",
+    "studio": "cargo run --manifest-path desktop/Cargo.toml -- --dark",
+    "studio:headless": "cargo run --manifest-path desktop/Cargo.toml -- --headless"
+  },
+  "devDependencies": {
+    "@types/js-yaml": "^4.0.9",
+    "@types/node": "^22.10.0",
+    "@types/ws": "^8.5.13",
+    "typescript": "^5.7.2"
+  },
+  "dependencies": {
+    "js-yaml": "^4.1.0",
+    "ws": "^8.18.0",
+    "zod": "^3.24.1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jethac/muse-assistant-with-hands.git"
+  }
+}

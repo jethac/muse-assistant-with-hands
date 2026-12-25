@@ -1,0 +1,113 @@
+# Versioned UI selector registry for Meta's official Muse Android app
+# Calibrated live against com.facebook.aura v21.0.0.9.138 (versionCode 1062601612).
+
+package: com.facebook.aura
+
+profiles:
+  - id: aura-21-hatch
+    minVersionCode: 1062601612
+    selectors:
+      composer_input:
+        - { resourceId: "hatch-message-input" }
+        - { className: "android.widget.EditText", editable: true, region: "bottom_25" }
+
+      send_button:
+        - { resourceId: "hatch-send-button", clickable: true }
+        - { contentDescRegex: "(?i)^(send|send message)$", clickable: true }
+        - { textRegex: "(?i)^send$", clickable: true }
+
+      stop_button:
+        - { resourceId: "hatch-stop-button", clickable: true }
+        - { contentDescRegex: "(?i)(stop|cancel|interrupt)", clickable: true }
+
+      idle_indicator:
+        - { contentDescRegex: "(?i)^(voice input|send|send message)$", clickable: true }
+
+      new_chat_button:
+        - { contentDescRegex: "(?i)(new chat|new conversation|compose)", clickable: true }
+        - { resourceId: "hatch-fixed-tab-chat", clickable: true }
+
+      sidebar_toggle:
+        - { contentDescRegex: "(?i)(open side panel|menu|history|chats|open navigation|drawer)" }
+
+      attach_button:
+        - { contentDescRegex: "(?i)^(add attachment|attach|add file|upload|plus)$", clickable: true }
+
+      message_list:
+        - { resourceId: "hatch-chat-view" }
+        - { className: "android.view.View", scrollable: true }
+
+      assistant_bubble_last:
+        - { resourceId: "hatch-message-assistant-latest", pick: "last" }
+        - { resourceId: "hatch-message-assistant", pick: "last" }
+
+      user_bubble_last:
+        - { resourceId: "hatch-message-user", pick: "last" }
+
+      copy_button_last:
+        - { contentDescRegex: "(?i)^copy( message| response)?$", clickable: true, pick: "last" }
+
+      # Human-intervention detectors (never bypassed — trigger scrcpy handoff).
+      # Anchored to short modal/button UI labels so chat bubbles never false-positive.
+      login_wall:
+        - { textRegex: "(?i)^\\s*(log in|sign in|continue with meta|enter your password|welcome to muse|confirm your meta account|two-factor authentication)\\s*$" }
+
+      sentinel_approval_modal:
+        - { textRegex: "(?i)^\\s*(approve|allow muse|confirm action|permission required)\\s*$", clickable: true }
+        - { textRegex: "(?i)^\\s*(approve action|allow muse to .*|confirm action|sentinel permission required)\\s*$" }
+
+  - id: default-fallback
+    minVersionCode: 0
+    selectors:
+      composer_input:
+        - { resourceId: "hatch-message-input" }
+        - { className: "android.widget.EditText", editable: true, region: "bottom_25" }
+        - { contentDescRegex: "(?i)(message|ask muse|type a message)" }
+
+      send_button:
+        - { resourceId: "hatch-send-button", clickable: true }
+        - { contentDescRegex: "(?i)^(send|send message)$", clickable: true }
+        - { textRegex: "(?i)^send$", clickable: true }
+
+      stop_button:
+        - { resourceId: "hatch-stop-button", clickable: true }
+        - { contentDescRegex: "(?i)(stop|cancel|interrupt)", clickable: true }
+
+      idle_indicator:
+        - { contentDescRegex: "(?i)^(voice input|send|send message)$", clickable: true }
+
+      new_chat_button:
+        - { contentDescRegex: "(?i)(new chat|new conversation|compose)", clickable: true }
+
+      sidebar_toggle:
+        - { contentDescRegex: "(?i)(open side panel|menu|history|chats|open navigation|drawer)" }
+
+      attach_button:
+        - { contentDescRegex: "(?i)(add attachment|attach|add file|upload|plus)", clickable: true }
+
+      message_list:
+        - { resourceId: "hatch-chat-view" }
+        - { className: "androidx.recyclerview.widget.RecyclerView" }
+        - { className: "android.widget.ScrollView" }
+        - { className: "android.view.View", scrollable: true }
+
+      assistant_bubble_last:
+        - { resourceId: "hatch-message-assistant-latest", pick: "last" }
+        - { resourceId: "hatch-message-assistant", pick: "last" }
+        - { contentDescRegex: "(?i)(assistant|muse|ai response)", pick: "last" }
+        - { className: "android.widget.TextView", pick: "last" }
+
+      user_bubble_last:
+        - { resourceId: "hatch-message-user", pick: "last" }
+
+      copy_button_last:
+        - { contentDescRegex: "(?i)^copy( message| response)?$", clickable: true, pick: "last" }
+
+      # Human-intervention detectors (never bypassed — trigger scrcpy handoff).
+      # Anchored to short modal/button UI labels so chat bubbles never false-positive.
+      login_wall:
+        - { textRegex: "(?i)^\\s*(log in|sign in|continue with meta|enter your password|welcome to muse|confirm your meta account|two-factor authentication)\\s*$" }
+
+      sentinel_approval_modal:
+        - { textRegex: "(?i)^\\s*(approve|allow muse|confirm action|permission required)\\s*$", clickable: true }
+        - { textRegex: "(?i)^\\s*(approve action|allow muse to .*|confirm action|sentinel permission required)\\s*$" }

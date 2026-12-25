@@ -1,0 +1,27 @@
+{
+  "name": "@muse-hands/app-shim",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "muse-shim": "./dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@muse-hands/shared": "*",
+    "js-yaml": "^4.1.0",
+    "ws": "^8.18.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "node --test dist/**/*.test.js",
+    "start": "node dist/cli.js serve"
+  }
+}

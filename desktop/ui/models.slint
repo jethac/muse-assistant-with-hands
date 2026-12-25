@@ -1,0 +1,50 @@
+export struct DaemonRow {
+    id: string,
+    label: string,
+    port: string,
+    status: string,   // "running" | "stopped" | "starting" | "error"
+    detail: string,
+    running: bool,
+}
+
+export struct SessionRow {
+    id: string,
+    title: string,
+    anchor-tag: string,
+    selected: bool,
+    busy: bool,
+    human-required: bool,
+    message-count: int,
+}
+
+export struct MessageRow {
+    id: string,
+    role: string,     // "user" | "assistant" | "tool" | "system"
+    text: string,
+    timestamp: string,
+    streaming: bool,
+    badge: string,
+}
+
+export struct ApprovalRow {
+    id: string,
+    tool: string,
+    summary: string,
+    preview: string,
+    status: string,   // "pending" | "allow_once" | "allow_session" | "deny"
+    timestamp: string,
+}
+
+export struct SelectorRow {
+    name: string,
+    matched: bool,
+    summary: string,
+}
+
+export struct AuditRow {
+    id: string,
+    timestamp: string,
+    level: string,
+    source: string,
+    message: string,
+}

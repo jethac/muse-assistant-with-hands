@@ -1,0 +1,37 @@
+[workspace]
+members = ["."]
+resolver = "3"
+
+[package]
+name = "muse-hands-studio"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.96"
+description = "Commercial-grade Slint + JethaForge desktop studio and agent-drivable MCP/REST control plane for Meta Muse with Hands"
+build = "build.rs"
+
+[dependencies]
+tools-frontend-slint = { git = "https://github.com/splatterfacegames/jethaforge.git", rev = "885bdc07e464e282737b52d375fddd33a465d72b" }
+slint = { git = "https://github.com/jethac/slint.git", rev = "c71810beba575bad15db040268a73f45c2323c57", default-features = false, features = [
+  "std",
+  "compat-1-2",
+  "backend-winit",
+  "renderer-skia",
+  "accessibility",
+  "unstable-wgpu-30",
+  "unstable-winit-031",
+] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[build-dependencies]
+slint-build = { git = "https://github.com/jethac/slint.git", rev = "c71810beba575bad15db040268a73f45c2323c57" }
+
+[dev-dependencies]
+i-slint-backend-testing = { git = "https://github.com/jethac/slint.git", rev = "c71810beba575bad15db040268a73f45c2323c57", features = ["internal"] }
+
+[profile.dev]
+debug = 1
+
+[profile.dev.package."*"]
+opt-level = 2

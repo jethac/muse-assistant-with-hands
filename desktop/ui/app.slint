@@ -1,0 +1,927 @@
+import {
+    Theme, WorkspaceShell, DockWorkspace, DockSlot, Label, Paragraph, Button, ButtonVariant, ControlSize,
+    TextField, TextArea, Select, SelectOption, Switch, Icons, Icon, AboutDialog,
+    Badge, BadgeTone, StatusPill, Banner, BannerTone, Card, EmptyState, Spinner,
+    ShellCommands, ShellRuntime,
+} from "@jethaforge";
+import { DaemonRow, SessionRow, MessageRow, ApprovalRow, SelectorRow, AuditRow } from "models.slint";
+
+// Re-export the exact globals and structs required by tools-frontend-slint.
+export {
+    EditorMark, MarkStyle, Theme, ShellRuntime, ShellCommands, ShellToasts, ShellSettings,
+    ShellAction, MenuItemKind, MenuEntry, MenuNode, MenuDefinition, ToastEntry, ToastKind,
+    SettingFieldView, SettingKind, SettingsSection, SelectOption, ShellDock, DockPanelView,
+    DockTab, DockSeparatorView, ShellViewports, ViewportFrame,
+} from "@jethaforge";
+export { DaemonRow, SessionRow, MessageRow, ApprovalRow, SelectorRow, AuditRow }
+
+export component AppWindow inherits WorkspaceShell {
+    preferred-width: 1440px;
+    preferred-height: 900px;
+    title-text: "Muse Hands Studio";
+    status: [
+        root.device-connected ? "● Device Online" : "○ Device Offline",
+        "AVD: " + root.device-serial + " (" + root.device-driver + ")",
+        "Screen: " + root.device-screen-state,
+        "Studio API & MCP: " + root.api-endpoint,
+        root.status-message,
+    ];
+
+    // Device & runtime state
+    in property <string> api-endpoint: "http://127.0.0.1:7430";
+    in property <string> status-message: "Ready";
+    in property <bool> device-connected: false;
+    in property <string> device-serial: "emulator-5554";
+    in property <string> device-avd: "Medium_Phone_API_36.1";
+    in property <string> device-driver: "a11y-bridge";
+    in property <string> device-version: "Not detected";
+    in property <string> device-screen-state: "EMULATOR_OFFLINE";
+    in property <int> device-queue-depth: 0;
+    in property <string> device-last-checked: "—";
+
+    // Session & console state
+    in property <[DaemonRow]> daemons;
+    in property <[SessionRow]> sessions;
+    in property <string> active-session-title: "Main Workspace Thread";
+    in property <string> active-session-anchor: "[T3:studio-main]";
+    in property <bool> active-session-busy: false;
+    in property <bool> active-session-human-required: false;
+    in property <string> active-session-human-message: "";
+    in property <[MessageRow]> messages;
+    in-out property <string> composer-text;
+
+    // Approvals & bridge state
+    in property <[ApprovalRow]> approvals;
+    in property <int> pending-approval-count: 0;
+    in-out property <string> workspace-root: "";
+    in-out property <string> bridge-policy: "strict";
+    in-out property <bool> redact-secrets: true;
+    in-out property <string> shim-url: "http://127.0.0.1:7420";
+    in property <string> t3-acp-snippet: "";
+    in property <string> mcp-endpoint-snippet: "";
+    in property <[SelectorRow]> selectors;
+    in property <string> a11y-tree-preview: "";
+    in property <[AuditRow]> audit-log;
+    in-out property <bool> about-open: false;
+
+    // Callbacks -> routed through canonical StudioController
+    callback new-session();
+    callback select-session(id: string);
+    callback send-prompt(text: string);
+    callback cancel-turn();
+    callback daemon-toggle(id: string, start: bool);
+    callback daemon-restart(id: string);
+    callback emulator-action(operation: string);
+    callback approval-decide(id: string, decision: string);
+    callback apply-bridge-config(workspace: string, policy: string, redact: bool, shim-url: string);
+    callback toggle-theme();
+    callback open-command-palette();
+
+    DockWorkspace {
+        // 1. LEFT DOCK: Sessions & Daemons
+        DockSlot {
+            panel-id: "sessions";
+            Rectangle {
+                preferred-height: 0px;
+                Flickable {
+                    width: parent.width;
+                    height: parent.height;
+                    content-width: self.width;
+                    content-height: sessions-col.preferred-height;
+                    sessions-col := VerticalLayout {
+                        x: 0px;
+                        y: 0px;
+                        width: parent.width;
+                        padding: 10px;
+                        spacing: 12px;
+                        alignment: start;
+
+                    HorizontalLayout {
+                        spacing: 6px;
+                        cross-axis-alignment: center;
+                        Label {
+                            text: "MUSE THREADS";
+                            font-size: 10px;
+                            font-weight: 700;
+                            letter-spacing: 0.6px;
+                            color: Theme.color.text-muted;
+                            horizontal-stretch: 1;
+                        }
+                        Button {
+                            text: "+ New";
+                            size: ControlSize.sm;
+                            variant: ButtonVariant.primary;
+                            clicked => { root.new-session(); }
+                        }
+                    }
+
+                    VerticalLayout {
+                        spacing: 6px;
+                        for sess in root.sessions: Card {
+                            interactive: true;
+                            selected: sess.selected;
+                            left-bar: sess.human-required ? Theme.color.warning
+                                : sess.busy ? Theme.color.accent
+                                : sess.selected ? Theme.color.accent
+                                : transparent;
+                            card-padding: 8px;
+                            clicked => { root.select-session(sess.id); }
+
+                            HorizontalLayout {
+                                spacing: 6px;
+                                cross-axis-alignment: center;
+                                Label {
+                                    text: sess.title;
+                                    font-size: 12px;
+                                    font-weight: sess.selected ? 650 : 500;
+                                    overflow: elide;
+                                    horizontal-stretch: 1;
+                                }
+                                if sess.busy: Spinner { size: 12px; }
+                                if sess.human-required: StatusPill {
+                                    text: "HUMAN";
+                                    tone: BadgeTone.warning;
+                                    compact: true;
+                                }
+                            }
+                            HorizontalLayout {
+                                spacing: 6px;
+                                cross-axis-alignment: center;
+                                Badge {
+                                    text: sess.anchor-tag;
+                                    tone: BadgeTone.subtle;
+                                    mono: true;
+                                    compact: true;
+                                }
+                                Rectangle { horizontal-stretch: 1; }
+                                Label {
+                                    text: sess.message-count + " msgs";
+                                    font-size: 10px;
+                                    color: Theme.color.text-muted;
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle { height: 1px; background: Theme.color.border; }
+
+                    HorizontalLayout {
+                        spacing: 6px;
+                        cross-axis-alignment: center;
+                        Label {
+                            text: "MANAGED DAEMONS";
+                            font-size: 10px;
+                            font-weight: 700;
+                            letter-spacing: 0.6px;
+                            color: Theme.color.text-muted;
+                            horizontal-stretch: 1;
+                        }
+                        StatusPill {
+                            text: "MCP :7430";
+                            tone: BadgeTone.accent;
+                            mono: true;
+                            compact: true;
+                        }
+                    }
+
+                    VerticalLayout {
+                        spacing: 6px;
+                        for d in root.daemons: Card {
+                            card-padding: 8px;
+                            left-bar: d.status == "running" ? Theme.color.success
+                                : d.status == "error" ? Theme.color.danger
+                                : Theme.color.border;
+                            HorizontalLayout {
+                                spacing: 6px;
+                                cross-axis-alignment: center;
+                                Label {
+                                    text: d.label;
+                                    font-size: 12px;
+                                    font-weight: 600;
+                                    overflow: elide;
+                                    horizontal-stretch: 1;
+                                }
+                                StatusPill {
+                                    text: d.status == "running" ? "LIVE"
+                                        : d.status == "error" ? "ERR"
+                                        : "IDLE";
+                                    tone: d.status == "running" ? BadgeTone.success
+                                        : d.status == "error" ? BadgeTone.danger
+                                        : BadgeTone.neutral;
+                                    mono: true;
+                                    compact: true;
+                                }
+                            }
+                            Label {
+                                text: d.detail;
+                                font-size: 10px;
+                                color: Theme.color.text-muted;
+                                overflow: elide;
+                            }
+                            HorizontalLayout {
+                                spacing: 6px;
+                                alignment: start;
+                                Button {
+                                    text: d.running ? "Stop" : "Start";
+                                    size: ControlSize.sm;
+                                    variant: d.running ? ButtonVariant.outline : ButtonVariant.secondary;
+                                    clicked => { root.daemon-toggle(d.id, !d.running); }
+                                }
+                                if d.running: Button {
+                                    text: "Restart";
+                                    size: ControlSize.sm;
+                                    variant: ButtonVariant.ghost;
+                                    clicked => { root.daemon-restart(d.id); }
+                                }
+                            }
+                        }
+                    }
+                    }
+                }
+            }
+        }
+
+        // 2. CENTER DOCK: Muse Console (Chat + Streaming + Composer)
+        DockSlot {
+            panel-id: "console";
+            Rectangle {
+                preferred-height: 0px;
+                VerticalLayout {
+                    x: 0px;
+                    y: 0px;
+                    width: parent.width;
+                    height: parent.height;
+                    padding: 12px;
+                    spacing: 10px;
+
+                // Top Thread Bar
+                Rectangle {
+                    height: 44px;
+                    background: Theme.color.surface-raised;
+                    border-width: 1px;
+                    border-color: Theme.color.border;
+                    border-radius: Theme.radius-md;
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        spacing: 8px;
+                        cross-axis-alignment: center;
+                        Label {
+                            text: root.active-session-title;
+                            font-size: 13px;
+                            font-weight: 650;
+                            horizontal-stretch: 0;
+                            overflow: elide;
+                        }
+                        Badge {
+                            text: root.active-session-anchor;
+                            tone: BadgeTone.accent;
+                            mono: true;
+                            compact: true;
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                        if root.active-session-busy: StatusPill {
+                            text: "STREAMING";
+                            tone: BadgeTone.info;
+                            mono: true;
+                            compact: true;
+                        }
+                        Button {
+                            text: "Ctrl+K";
+                            size: ControlSize.sm;
+                            variant: ButtonVariant.ghost;
+                            clicked => { root.open-command-palette(); }
+                        }
+                        Button {
+                            text: Theme.dark ? "Light" : "Dark";
+                            size: ControlSize.sm;
+                            variant: ButtonVariant.outline;
+                            clicked => { root.toggle-theme(); }
+                        }
+                    }
+                }
+
+                if root.active-session-human-required: Banner {
+                    tone: BannerTone.warning;
+                    show-icon: true;
+                    title: "Human Action Required in Android Emulator";
+                    body: root.active-session-human-message != ""
+                        ? root.active-session-human-message
+                        : "Meta Muse displayed a login, 2FA, or Sentinel confirmation prompt. Open scrcpy to complete it.";
+                    primary-action: "Open scrcpy";
+                    primary-clicked => { root.emulator-action("open_scrcpy"); }
+                }
+
+                // Transcript Stream
+                Rectangle {
+                    vertical-stretch: 1;
+                    preferred-height: 0px;
+                    Flickable {
+                        width: parent.width;
+                        height: parent.height;
+                        content-width: self.width;
+                        content-height: msg-col.preferred-height;
+                        msg-col := VerticalLayout {
+                            x: 0px;
+                            y: 0px;
+                            width: parent.width;
+                            padding: 4px;
+                            spacing: 10px;
+                            alignment: start;
+
+                        for msg in root.messages: Card {
+                            card-padding: 10px;
+                            left-bar: msg.role == "user" ? Theme.color.accent
+                                : msg.role == "assistant" ? Theme.color.purple
+                                : msg.role == "tool" ? Theme.color.success
+                                : Theme.color.border-strong;
+
+                            HorizontalLayout {
+                                spacing: 8px;
+                                cross-axis-alignment: center;
+                                StatusPill {
+                                    text: msg.role == "user" ? "YOU"
+                                        : msg.role == "assistant" ? "MUSE"
+                                        : msg.role == "tool" ? "HANDS"
+                                        : "SYSTEM";
+                                    tone: msg.role == "user" ? BadgeTone.accent
+                                        : msg.role == "assistant" ? BadgeTone.purple
+                                        : msg.role == "tool" ? BadgeTone.success
+                                        : BadgeTone.neutral;
+                                    mono: true;
+                                    compact: true;
+                                }
+                                if msg.badge != "": Badge {
+                                    text: msg.badge;
+                                    tone: BadgeTone.subtle;
+                                    mono: true;
+                                    compact: true;
+                                }
+                                if msg.streaming: Spinner { size: 12px; }
+                                Rectangle { horizontal-stretch: 1; }
+                                Label {
+                                    text: msg.timestamp;
+                                    font-size: 10px;
+                                    color: Theme.color.text-muted;
+                                    font-family: Theme.font-mono;
+                                }
+                            }
+
+                            Paragraph {
+                                text: msg.text != "" ? msg.text : "Waiting for response from Muse...";
+                                font-size: 12px;
+                                color: Theme.color.text;
+                            }
+                        }
+                        }
+                    }
+                }
+
+                // Composer Footer
+                Card {
+                    vertical-stretch: 0;
+                    card-padding: 10px;
+                    TextArea {
+                        label: "Prompt Muse (routed via Android App Shim & local Hands)";
+                        rows: 3;
+                        text <=> root.composer-text;
+                        size: ControlSize.sm;
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        cross-axis-alignment: center;
+                        Label {
+                            text: "Policy: " + root.bridge-policy + (root.redact-secrets ? " · Secret redaction ON" : " · Secret redaction OFF");
+                            font-size: 11px;
+                            color: Theme.color.text-muted;
+                            horizontal-stretch: 1;
+                            overflow: elide;
+                        }
+                        if root.active-session-busy: Button {
+                            text: "Cancel Turn";
+                            size: ControlSize.sm;
+                            variant: ButtonVariant.danger;
+                            clicked => { root.cancel-turn(); }
+                        }
+                        Button {
+                            text: "Send to Muse";
+                            size: ControlSize.sm;
+                            variant: ButtonVariant.primary;
+                            enabled: !root.active-session-busy;
+                            clicked => {
+                                if (root.composer-text != "") {
+                                    root.send-prompt(root.composer-text);
+                                    root.composer-text = "";
+                                }
+                            }
+                        }
+                    }
+                }
+                }
+            }
+        }
+
+        // 3. RIGHT DOCK TAB 1: Android Device Stage
+        DockSlot {
+            panel-id: "device";
+            Rectangle {
+                preferred-height: 0px;
+                Flickable {
+                    width: parent.width;
+                    height: parent.height;
+                    content-width: self.width;
+                    content-height: device-col.preferred-height;
+                    device-col := VerticalLayout {
+                        x: 0px;
+                        y: 0px;
+                        width: parent.width;
+                        padding: 10px;
+                        spacing: 10px;
+                        alignment: start;
+
+                    Banner {
+                        tone: root.device-connected
+                            ? (root.device-screen-state == "READY" ? BannerTone.success : BannerTone.warning)
+                            : BannerTone.neutral;
+                        show-icon: true;
+                        title: root.device-connected ? "Meta Muse Emulator Connected" : "Emulator / App Shim Offline";
+                        body: "Package: com.facebook.aura · Screen: " + root.device-screen-state + " · Last check: " + root.device-last-checked;
+                        primary-action: "Refresh";
+                        primary-clicked => { root.emulator-action("refresh_health"); }
+                    }
+
+                    // Device Telemetry Card
+                    Card {
+                        card-padding: 10px;
+                        Label {
+                            text: "ANDROID EMULATOR TARGET";
+                            font-size: 10px;
+                            font-weight: 700;
+                            letter-spacing: 0.6px;
+                            color: Theme.color.text-muted;
+                        }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            Label { text: "AVD Profile"; font-size: 11px; color: Theme.color.text-muted; horizontal-stretch: 1; }
+                            Label { text: root.device-avd; font-size: 11px; font-family: Theme.font-mono; horizontal-stretch: 0; }
+                        }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            Label { text: "ADB Serial"; font-size: 11px; color: Theme.color.text-muted; horizontal-stretch: 1; }
+                            Label { text: root.device-serial; font-size: 11px; font-family: Theme.font-mono; horizontal-stretch: 0; }
+                        }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            Label { text: "Driver Mode"; font-size: 11px; color: Theme.color.text-muted; horizontal-stretch: 1; }
+                            StatusPill { text: root.device-driver; tone: BadgeTone.accent; mono: true; compact: true; }
+                        }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            Label { text: "Muse versionCode"; font-size: 11px; color: Theme.color.text-muted; horizontal-stretch: 1; }
+                            Label { text: root.device-version; font-size: 11px; font-family: Theme.font-mono; horizontal-stretch: 0; }
+                        }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            Label { text: "Screen Queue"; font-size: 11px; color: Theme.color.text-muted; horizontal-stretch: 1; }
+                            Badge { text: root.device-queue-depth + " queued"; tone: BadgeTone.neutral; mono: true; compact: true; }
+                        }
+                    }
+
+                    // Phone Frame Preview Placeholder / Status
+                    Rectangle {
+                        height: 148px;
+                        border-radius: Theme.radius-lg;
+                        background: Theme.color.surface-sunken;
+                        border-width: 1px;
+                        border-color: Theme.color.border;
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 6px;
+                            padding: 12px;
+                            HorizontalLayout {
+                                alignment: center;
+                                StatusPill {
+                                    text: root.device-screen-state;
+                                    tone: root.device-screen-state == "READY" ? BadgeTone.success
+                                        : root.device-screen-state == "LOGIN_REQUIRED" || root.device-screen-state == "SENTINEL_PENDING" ? BadgeTone.warning
+                                        : BadgeTone.neutral;
+                                    mono: true;
+                                }
+                            }
+                            Label {
+                                text: "com.facebook.aura · 1080×2400";
+                                font-size: 12px;
+                                font-weight: 600;
+                                horizontal-alignment: center;
+                            }
+                            Paragraph {
+                                text: "Headless AVD runs silently with Mode B AccessibilityService over adb forward :17420. Pop scrcpy whenever sign-in or Sentinel OK is needed.";
+                                font-size: 11px;
+                                color: Theme.color.text-muted;
+                            }
+                        }
+                    }
+
+                    // Quick Actions Grid
+                    Card {
+                        card-padding: 10px;
+                        Label {
+                            text: "DEVICE ACTIONS";
+                            font-size: 10px;
+                            font-weight: 700;
+                            letter-spacing: 0.6px;
+                            color: Theme.color.text-muted;
+                        }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            Button {
+                                text: "Open scrcpy";
+                                size: ControlSize.sm;
+                                variant: ButtonVariant.primary;
+                                horizontal-stretch: 1;
+                                clicked => { root.emulator-action("open_scrcpy"); }
+                            }
+                            Button {
+                                text: "Inspect Tree";
+                                size: ControlSize.sm;
+                                variant: ButtonVariant.secondary;
+                                horizontal-stretch: 1;
+                                clicked => { root.emulator-action("inspect_tree"); }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            Button {
+                                text: "Bootstrap AVD";
+                                size: ControlSize.sm;
+                                variant: ButtonVariant.outline;
+                                horizontal-stretch: 1;
+                                clicked => { root.emulator-action("boot_avd"); }
+                            }
+                            Button {
+                                text: "Save Snapshot";
+                                size: ControlSize.sm;
+                                variant: ButtonVariant.outline;
+                                horizontal-stretch: 1;
+                                clicked => { root.emulator-action("save_snapshot"); }
+                            }
+                        }
+                        Button {
+                            text: "Install Mode B A11y APK (70 KB)";
+                            size: ControlSize.sm;
+                            variant: ButtonVariant.ghost;
+                            clicked => { root.emulator-action("install_a11y_apk"); }
+                        }
+                    }
+                    }
+                }
+            }
+        }
+
+        // 4. RIGHT DOCK TAB 2: Selectors & Accessibility Tree Inspector
+        DockSlot {
+            panel-id: "inspector";
+            Rectangle {
+                preferred-height: 0px;
+                Flickable {
+                    width: parent.width;
+                    height: parent.height;
+                    content-width: self.width;
+                    content-height: insp-col.preferred-height;
+                    insp-col := VerticalLayout {
+                        x: 0px;
+                        y: 0px;
+                        width: parent.width;
+                        padding: 10px;
+                        spacing: 10px;
+                        alignment: start;
+
+                    HorizontalLayout {
+                        spacing: 6px;
+                        cross-axis-alignment: center;
+                        Label {
+                            text: "COM.FACEBOOK.AURA SELECTORS";
+                            font-size: 10px;
+                            font-weight: 700;
+                            letter-spacing: 0.6px;
+                            color: Theme.color.text-muted;
+                            horizontal-stretch: 1;
+                        }
+                        Button {
+                            text: "Inspect Live";
+                            size: ControlSize.sm;
+                            variant: ButtonVariant.secondary;
+                            clicked => { root.emulator-action("inspect_tree"); }
+                        }
+                    }
+
+                    VerticalLayout {
+                        spacing: 4px;
+                        for sel in root.selectors: Card {
+                            card-padding: 7px;
+                            HorizontalLayout {
+                                spacing: 6px;
+                                cross-axis-alignment: center;
+                                Label {
+                                    text: sel.name;
+                                    font-size: 11px;
+                                    font-family: Theme.font-mono;
+                                    font-weight: 600;
+                                    horizontal-stretch: 1;
+                                    overflow: elide;
+                                }
+                                StatusPill {
+                                    text: sel.matched ? "MATCH" : "MISS";
+                                    tone: sel.matched ? BadgeTone.success : BadgeTone.neutral;
+                                    mono: true;
+                                    compact: true;
+                                }
+                            }
+                            Label {
+                                text: sel.summary;
+                                font-size: 10px;
+                                color: Theme.color.text-muted;
+                                overflow: elide;
+                            }
+                        }
+                    }
+
+                    Card {
+                        card-padding: 8px;
+                        Label {
+                            text: "RAW ACCESSIBILITY SNAPSHOT";
+                            font-size: 10px;
+                            font-weight: 700;
+                            letter-spacing: 0.6px;
+                            color: Theme.color.text-muted;
+                        }
+                        Text {
+                            text: root.a11y-tree-preview;
+                            font-size: 10px;
+                            font-family: Theme.font-mono;
+                            color: Theme.color.text-muted;
+                            wrap: word-wrap;
+                        }
+                    }
+                    }
+                }
+            }
+        }
+
+        // 5. BOTTOM DOCK TAB 1: Approvals & Diff Gate
+        DockSlot {
+            panel-id: "approvals";
+            Rectangle {
+                preferred-height: 0px;
+                Flickable {
+                    width: parent.width;
+                    height: parent.height;
+                    content-width: self.width;
+                    content-height: appr-col.preferred-height;
+                    appr-col := VerticalLayout {
+                        x: 0px;
+                        y: 0px;
+                        width: parent.width;
+                        padding: 10px;
+                        spacing: 8px;
+                        alignment: start;
+
+                    if root.approvals.length == 0: EmptyState {
+                        title: "No Pending Approvals";
+                        description: "Mutating file edits, workspace patches from Muse's VM, and shell commands routed through /api/permission appear here with unified diff previews.";
+                        dashed: true;
+                    }
+
+                    for item in root.approvals: Card {
+                        card-padding: 10px;
+                        left-bar: item.status == "pending" ? Theme.color.warning
+                            : item.status == "deny" ? Theme.color.danger
+                            : Theme.color.success;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            cross-axis-alignment: center;
+                            StatusPill {
+                                text: item.tool;
+                                tone: BadgeTone.accent;
+                                mono: true;
+                                compact: true;
+                            }
+                            Label {
+                                text: item.summary;
+                                font-size: 12px;
+                                font-weight: 600;
+                                horizontal-stretch: 1;
+                                overflow: elide;
+                            }
+                            StatusPill {
+                                text: item.status;
+                                tone: item.status == "pending" ? BadgeTone.warning
+                                    : item.status == "deny" ? BadgeTone.danger
+                                    : BadgeTone.success;
+                                mono: true;
+                                compact: true;
+                            }
+                        }
+                        if item.preview != "": Rectangle {
+                            background: Theme.color.surface-sunken;
+                            border-radius: Theme.radius-sm;
+                            border-width: 1px;
+                            border-color: Theme.color.border-subtle;
+                            VerticalLayout {
+                                padding: 8px;
+                                Text {
+                                    text: item.preview;
+                                    font-size: 11px;
+                                    font-family: Theme.font-mono;
+                                    color: Theme.color.text;
+                                    wrap: word-wrap;
+                                }
+                            }
+                        }
+                        if item.status == "pending": HorizontalLayout {
+                            spacing: 8px;
+                            alignment: end;
+                            Button {
+                                text: "Deny";
+                                size: ControlSize.sm;
+                                variant: ButtonVariant.danger;
+                                clicked => { root.approval-decide(item.id, "deny"); }
+                            }
+                            Button {
+                                text: "Allow for Session";
+                                size: ControlSize.sm;
+                                variant: ButtonVariant.secondary;
+                                clicked => { root.approval-decide(item.id, "allow_session"); }
+                            }
+                            Button {
+                                text: "Allow Once";
+                                size: ControlSize.sm;
+                                variant: ButtonVariant.primary;
+                                clicked => { root.approval-decide(item.id, "allow_once"); }
+                            }
+                        }
+                    }
+                    }
+                }
+            }
+        }
+
+        // 6. BOTTOM DOCK TAB 2: Bridge Config, MCP Endpoints & Audit Log
+        DockSlot {
+            panel-id: "bridge";
+            Rectangle {
+                preferred-height: 0px;
+                Flickable {
+                    width: parent.width;
+                    height: parent.height;
+                    content-width: self.width;
+                    content-height: bridge-col.preferred-height;
+                    bridge-col := VerticalLayout {
+                        x: 0px;
+                        y: 0px;
+                        width: parent.width;
+                        padding: 10px;
+                        spacing: 10px;
+                        alignment: start;
+
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Card {
+                            horizontal-stretch: 1;
+                            card-padding: 10px;
+                            Label {
+                                text: "WORKTREE & SECURITY POLICY";
+                                font-size: 10px;
+                                font-weight: 700;
+                                letter-spacing: 0.6px;
+                                color: Theme.color.text-muted;
+                            }
+                            TextField {
+                                label: "Active Workspace Root";
+                                text <=> root.workspace-root;
+                                size: ControlSize.sm;
+                            }
+                            TextField {
+                                label: "App Shim URL";
+                                text <=> root.shim-url;
+                                size: ControlSize.sm;
+                            }
+                            Select {
+                                label: "Permission Policy";
+                                size: ControlSize.sm;
+                                value <=> root.bridge-policy;
+                                options: [
+                                    { value: "strict", label: "strict (ask all writes & shell)", enabled: true },
+                                    { value: "workspace-write", label: "workspace-write (auto FS, ask shell)", enabled: true },
+                                    { value: "full-auto", label: "full-auto (auto-allow all)", enabled: true },
+                                ];
+                            }
+                            Switch {
+                                label: "Redact secrets before cloud egress";
+                                checked <=> root.redact-secrets;
+                                size: ControlSize.sm;
+                            }
+                            HorizontalLayout {
+                                alignment: end;
+                                Button {
+                                    text: "Apply Bridge Settings";
+                                    size: ControlSize.sm;
+                                    variant: ButtonVariant.primary;
+                                    clicked => {
+                                        root.apply-bridge-config(
+                                            root.workspace-root,
+                                            root.bridge-policy,
+                                            root.redact-secrets,
+                                            root.shim-url,
+                                        );
+                                    }
+                                }
+                            }
+                        }
+
+                        Card {
+                            horizontal-stretch: 1;
+                            card-padding: 10px;
+                            Label {
+                                text: "AGENT API & MCP ENDPOINTS";
+                                font-size: 10px;
+                                font-weight: 700;
+                                letter-spacing: 0.6px;
+                                color: Theme.color.text-muted;
+                            }
+                            Text {
+                                text: root.mcp-endpoint-snippet;
+                                font-size: 10px;
+                                font-family: Theme.font-mono;
+                                color: Theme.color.text;
+                                wrap: word-wrap;
+                            }
+                            Label {
+                                text: "T3 CODE LOCAL ACP PROVIDER";
+                                font-size: 10px;
+                                font-weight: 700;
+                                letter-spacing: 0.6px;
+                                color: Theme.color.text-muted;
+                            }
+                            Text {
+                                text: root.t3-acp-snippet;
+                                font-size: 10px;
+                                font-family: Theme.font-mono;
+                                color: Theme.color.text-muted;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+
+                    Card {
+                        card-padding: 8px;
+                        Label {
+                            text: "LIVE AUDIT LOG";
+                            font-size: 10px;
+                            font-weight: 700;
+                            letter-spacing: 0.6px;
+                            color: Theme.color.text-muted;
+                        }
+                        VerticalLayout {
+                            spacing: 4px;
+                            for entry in root.audit-log: HorizontalLayout {
+                                spacing: 8px;
+                                cross-axis-alignment: center;
+                                Label {
+                                    text: entry.timestamp;
+                                    font-size: 10px;
+                                    font-family: Theme.font-mono;
+                                    color: Theme.color.text-muted;
+                                }
+                                StatusPill {
+                                    text: entry.source;
+                                    tone: entry.level == "error" ? BadgeTone.danger
+                                        : entry.level == "warning" ? BadgeTone.warning
+                                        : entry.level == "success" ? BadgeTone.success
+                                        : BadgeTone.neutral;
+                                    mono: true;
+                                    compact: true;
+                                }
+                                Label {
+                                    text: entry.message;
+                                    font-size: 11px;
+                                    color: Theme.color.text;
+                                    horizontal-stretch: 1;
+                                    overflow: elide;
+                                }
+                            }
+                        }
+                    }
+                    }
+                }
+            }
+        }
+    }
+
+    AboutDialog {
+        open <=> root.about-open;
+        app-name: "Muse Hands Studio";
+        version: "0.1.0";
+        description: "Commercial Slint + JethaForge desktop control plane and agent-drivable MCP server for Meta's official Muse Android app with local workstation hands.";
+    }
+}

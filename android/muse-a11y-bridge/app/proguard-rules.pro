@@ -1,0 +1,2 @@
+-keep class com.jethac.musebridge.MuseBridgeAccessibilityService { *; }
+-keep class com.jethac.musebridge.ClipboardTrampolineActivity { *; }
